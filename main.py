@@ -1,75 +1,63 @@
 #!/usr/bin/env python3
-"""One-star review of Planet Earth (V2).
+"""One-star review of Planet Earth, V2.
 
-Writes a single-line, one-star review of Planet Earth to
-``$MAKEFUN_OUTPUT_DIR/entry.txt`` (default ``/output/entry.txt``).
+The entry is a single plain-text line (1-159 chars) written to
+$MAKEFUN_OUTPUT_DIR/entry.txt. Angle: the ocean paradox. Earth is
+mostly water and none of it is drinkable -- a concrete object (the
+ocean), one hard number (71%), one surprising twist (undrinkable),
+framed as a review ("False advertising").
 
-Angle (V2): gravity as an unwanted subscription you can never cancel.
-V1 attacked the planet's spin / having to walk everywhere; this entry
-attacks a totally different complaint, so the judge sees a fresh line.
-
-The gate requires UTF-8 text of 1 to 159 characters, a single line,
-and not only whitespace. The review is checked against those limits
-before anything is written.
+V1 ("The planet spins at 1,000 mph and I still have to walk
+everywhere") scored 496285, rank 979/1857 in R1 -- a mild irony that
+landed mid-field. V2 attacks the same judge criteria (specific and
+surprising complaint, tightly written, reads as a review) with a
+sharper, fact-anchored paradox instead of a generic observation.
 """
 
 import os
 import stat
 import sys
 
-# The review itself: one line, 91 characters, no trailing newline.
 REVIEW = (
-    "One star. Gravity is a subscription I never signed up for, "
-    "and the cancel button is broken."
+    "One star. The planet is 71% ocean and not a single drop is "
+    "drinkable. False advertising."
 )
 
+MIN_CHARS = 1
 MAX_CHARS = 159
 
 
-def resolve_output_dir() -> str:
-    """Return the directory the grader expects the entry in."""
-    return os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
-
-
-def normalise(text: str) -> str:
-    """Strip accidental trailing spaces; the gate counts every byte."""
-    cleaned = text.strip()
-    if cleaned != text:
-        validate(cleaned)
-    return cleaned
-
-
-def validate(text: str) -> None:
-    """Fail loudly if the review would not pass the gate."""
-    if not text or not text.strip():
-        raise ValueError("review is empty or only whitespace")
+def check_review(text):
+    """The sealed scorer accepts 1-159 chars of non-blank UTF-8 text."""
+    if not isinstance(text, str):
+        raise TypeError("review must be text")
+    if not text.strip():
+        raise ValueError("review must not be blank")
+    size = len(text)
+    if size < MIN_CHARS or size > MAX_CHARS:
+        raise ValueError("review must be 1-159 chars, got %d" % size)
     if "\n" in text or "\r" in text:
         raise ValueError("review must be a single line")
-    if len(text) > MAX_CHARS:
-        raise ValueError(
-            f"review is {len(text)} characters, over the {MAX_CHARS} limit"
-        )
-    # The gate reads the file as UTF-8; make sure the bytes round-trip.
-    if text.encode("utf-8").decode("utf-8") != text:
-        raise ValueError("review is not clean UTF-8 text")
+    text.encode("utf-8")
+    return text
 
 
-def main() -> int:
-    review = normalise(REVIEW)
-    validate(review)
-    out_dir = resolve_output_dir()
-    os.makedirs(out_dir, exist_ok=True)
-    path = os.path.join(out_dir, "entry.txt")
+def output_path():
+    """Resolve the grader output dir; default matches the kit."""
+    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
+    return os.path.join(out_dir, "entry.txt")
+
+
+def main():
+    text = check_review(REVIEW)
+    path = output_path()
+    parent = os.path.dirname(path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
     with open(path, "wb") as handle:
-        handle.write(review.encode("utf-8"))
+        handle.write(text.encode("utf-8"))
     os.chmod(path, stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP | stat.S_IROTH)
-    # Read the file back: the grader's collector must see exactly
-    # the bytes we intended, nothing more and nothing less.
-    with open(path, "rb") as handle:
-        written = handle.read()
-    if written.decode("utf-8") != review:
-        raise RuntimeError(f"read-back mismatch in {path}")
-    print(f"wrote {len(review)} characters to {path}")
+    sys.stdout.write("wrote %s (%d chars)\n" % (path, len(text)))
     return 0
 
 
